@@ -22,7 +22,9 @@ class MatchState:
         self.sim_mode = False  # Set to True for instant silent simulations
         self.debug_mode = False  # Set to True for verbose ball-by-ball simulation traces
         
-        self.innings_history = []  # Stores past innings for multi-innings HTML
+        self.innings_history = []
+        self.toss = ""
+        self.reset_innings()
         
     def archive_innings(self, batting_team, bowling_team):
         """Saves a snapshot of the innings for the HTML Scorecard and JSON export."""
@@ -35,7 +37,10 @@ class MatchState:
             "bat_team": batting_team, "bowl_team": bowling_team,
             "runs": self.runs, "wickets": self.wickets, 
             "overs": f"{self.balls_played//6}.{self.balls_played%6}",
-            "batsmen": bat, "bowlers": bowl
+            "batsmen": bat, "bowlers": bowl,
+            "batting_order": self.batting_order.copy(),
+            "deliveries": self.deliveries.copy(),
+            "declared": self.declared, "target": self.target,
         })
 
     def reset_innings(self):
@@ -43,6 +48,11 @@ class MatchState:
         self.runs = 0
         self.wickets = 0
         self.balls_played = 0
+
+        self.deliveries = []
+        self.batting_order = []
+        self.declared = False
+        self.target = None
 
     def refresh_players(self):
         """Used before 3rd/4th innings in Test Match to restore player stamina."""

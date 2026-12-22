@@ -1,11 +1,16 @@
+import argparse
+import random
+import sys
+from pathlib import Path
+from contextlib import redirect_stdout
 # main.py
 import webbrowser
 from match_state import MatchState
-from helpers import clear_files, perform_toss, perform_silent_toss, clear_screen, export_match_to_json
+from helpers import perform_toss, perform_silent_toss, export_match_to_json
 from game_engine import CricketMatchEngine
 from html_generator import generate_html_scorecard
 
-def select_play_mode() -> tuple:
+def select_play_mode() -> bool:
     """Prompts user to choose game mode: Interactive or Fast Sim."""
     while True:
         try:
@@ -47,14 +52,24 @@ def run_test_match(state, engine, is_ind_bat_first):
     score_a2 = engine.play_innings(team_a, team_b, innings_num=3, base_lead=lead_a)
     
     total_lead = score_a2 + lead_a
-    if total_lead <= 0:
-        return f"{team_b} WON by an INNINGS and {abs(total_lead)} runs!"
+    if total_lead < 0:
+        return f"{team_b} won by an innings and {-total_lead} run{'s' if total_lead != -1 else ''}"
 
     target = total_lead + 1
     score_b2 = engine.play_innings(team_b, team_a, innings_num=4, target=target)
     
-    if score_b2 >= target: return f"{team_b} WON the match!"
-    else: return f"{team_a} WON by {target - score_b2 - 1} runs!"
+    return chase_result(team_a, team_b, target, score_b2, state.wickets)
+
+
+def chase_result(defender, chasing, target, score, wickets):
+    if score == target - 1:
+        return "Match tied"
+    if score >= target:
+        margin = 10 - wickets
+        return f"{chasing} won by {margin} wicket{'s' if margin != 1 else ''}"
+    margin = target - 1 - score
+    return f"{defender} won by {margin} run{'s' if margin != 1 else ''}"
+
 
 def run_limited_overs(state, engine, is_ind_bat_first):
     t1, t2 = ("India", "Australia") if is_ind_bat_first else ("Australia", "India")
@@ -63,40 +78,47 @@ def run_limited_overs(state, engine, is_ind_bat_first):
         input(f"\nTarget: {score1 + 1}. Press Enter to begin chase...")
     score2 = engine.play_innings(t2, t1, target=score1 + 1)
     
-    if score2 > score1: return f"{t2} WON by {10 - state.wickets} wickets!"
-    else: return f"{t1} WON by {score1 - score2} runs!"
+    return chase_result(t1, t2, score1 + 1, score2, state.wickets)
+
+
+def play(match_type, simulate=True, debug=False):
+    state = MatchState(match_type)
+    state.sim_mode = simulate
+    state.debug_mode = debug
+    india_first, state.toss = perform_silent_toss() if simulate else perform_toss()
+    if not simulate:
+        print(state.toss)
+        input("Press Enter to begin...")
+    run = run_test_match if match_type == "test" else run_limited_overs
+    return state, run(state, CricketMatchEngine(state), india_first)
+
 
 def main():
-    clear_screen(); clear_files()
-    sim_mode = select_play_mode()
-    match_type = select_match_type()
-    
-    state = MatchState(match_type)
-    state.sim_mode = sim_mode
-    state.debug_mode = select_debug_mode() if sim_mode else False
-    engine = CricketMatchEngine(state)
-    
-    if state.sim_mode:
-        is_ind_bat_first, toss_text = perform_silent_toss()
+    parser = argparse.ArgumentParser(description="India vs Australia")
+    parser.add_argument("--simulate", choices=["t20i", "odi", "test"],
+                        help="skip menus and write JSON to stdout")
+    parser.add_argument("--seed", type=int, help="replay a simulated match")
+    parser.add_argument("--html", type=Path, help="save a standalone scorecard")
+    parser.add_argument("--debug", action="store_true", help="trace deliveries on stderr")
+    args = parser.parse_args()
+    if args.seed is not None:
+        random.seed(args.seed)
+    simulate = bool(args.simulate) or select_play_mode()
+    match_type = args.simulate or select_match_type()
+    debug = args.debug or (simulate and not args.simulate and select_debug_mode())
+    if simulate:
+        with redirect_stdout(sys.stderr):
+            state, result = play(match_type, True, debug)
+        print(export_match_to_json(state, result))
     else:
-        is_ind_bat_first, toss_text = perform_toss()
-        print(toss_text); input("\nPress Enter to begin...")
-    
-    if match_type == 'test': 
-        result = run_test_match(state, engine, is_ind_bat_first)
-    else: 
-        result = run_limited_overs(state, engine, is_ind_bat_first)
-    
-    if state.sim_mode:
-        # Fast Simulation Mode Output: JSON printed straight to the terminal
-        json_output = export_match_to_json(state, result)
-        print("\n" + "="*20 + " SIMULATION COMPLETE: JSON SCORECARD " + "="*20)
-        print(json_output)
-    else:
-        # Standard Mode Output: Displays on terminal and launches HTML dashboard
-        print("\n" + "="*40 + f"\n {result} \n" + "="*40)
-        path = generate_html_scorecard(state, match_ended=True, result_text=result)
-        webbrowser.open(f"file://{path}")
+        state, result = play(match_type, False)
+        print(result)
+    if args.html or not simulate:
+        path = generate_html_scorecard(state, match_ended=True, result_text=result,
+                                       output=args.html or "scorecard.html")
+        if not simulate:
+            webbrowser.open(Path(path).as_uri())
+
 
 if __name__ == "__main__":
     main()

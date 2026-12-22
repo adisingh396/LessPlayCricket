@@ -1,48 +1,30 @@
-# Cricket Match Simulator
+# India vs Australia
 
-This Python script simulates a cricket match between India and Australia. It allows users to play through a T20, ODI, or Test match (Incomplete, I'm lazy), making decisions for batting and bowling.
+Play a ball at a time or simulate a full T20I, ODI or Test. Python 3.10 or later is enough. The simulator uses only the standard library.
 
-## Features
+## Play
 
-- Supports T20, ODI, and Test match formats
-- Simulates toss and allows user to choose batting or bowling
-- Realistic player statistics and performance
-- Dynamic gameplay with user input for batting and bowling choices
-- Scoreboard updates after each over
-- Wagon wheel statistics for batsmen
-- Detailed match summary at the end
+Run `python main.py` and choose interactive mode. If India wins the toss, choose whether to bat or bowl. Press Enter to accept an automatic selection for an opener, bowler or delivery.
 
-## How to Use
+| At the crease | In the field |
+| --- | --- |
+| Choose 0 to defend or 1, 2, 3, 4, 6 to attempt a shot. | Choose a bowler at the start of an over, then select 1, 2, 3, 4 or 6 for each delivery. |
+| Type s to open the live scorecard. | Type s to check the chase or bowling figures. |
 
-1. Run the script in a Python environment.
-2. Choose the match type (T20, ODI, or Test) when prompted.
-3. The toss will be simulated, and you'll be asked to make decisions if India wins the toss.
-4. Follow the prompts to select batsmen and bowlers.
-5. For batting, enter run values (0, 1, 2, 3, 4, 6) or press Enter for a random choice.
-6. For bowling, enter your bowling choice (1, 2, 3, 4, 6) or press Enter for a random choice.
-7. Use special commands during play:
-   - 'w': View wagon wheel stats
-   - 'b': View bowler stats
-   - 'B': View batsman stats
+A scorecard request or invalid choice leaves the current ball unplayed. The final scorecard opens in your browser. Expand **Over by over** to see each delivery and the running score.
 
-## Key Components
+## Replay a match
 
-- Player dictionaries (IndianBatsman, AustralianBatsman, IndianBowlers, AustralianBowlers)
-- Batting and bowling functions to simulate each innings
-- Scorecard function to display current match status
-- Random play generation based on match situation and player form
+```sh
+python main.py --simulate t20i --seed 8 --html match.html > match.json
+python main.py --simulate odi --seed 42
+python main.py --simulate test --seed 19 --debug > test-match.json
+```
 
-## Output
+The same seed and Python version reproduce a match. Simulation prints JSON to stdout and sends optional debug traces to stderr. The HTML file works offline. Each innings records its batting order, bowling figures, target, declaration and deliveries. Delivery numbers start at 1. In an overs total, 16.2 means 98 legal deliveries.
 
-- Real-time score updates
-- Over-by-over commentary
-- Final match result and statistics
-- Detailed scorecard saved to 'highlights.txt'
+## Rules and limits
 
-## Notes
+T20I and ODI bowlers can bowl up to four and ten overs respectively. A level score at the end of a chase is a tie. Test matches support declarations and innings victories. There is no five-day draw rule, weather, extras, follow-on or super over. Player lives and momentum affect shot outcomes.
 
-- The script uses randomization to simulate realistic cricket scenarios.
-- Player performances are influenced by their initial stats and in-game form.
-- The code includes basic error handling for user inputs.
-
-Enjoy simulating exciting cricket matches between India and Australia!
+Run `python -m unittest test_match` to check scoring, input, exports and repeatability.

@@ -4,17 +4,6 @@ import os
 import json
 from config import PLAYERS, MATCH_TYPES
 
-def clear_files():
-    """Initializes and clears output files at start."""
-    for filename in ['highlights.txt', 'req.txt']:
-        with open(filename, 'w') as f:
-            f.write("")
-
-def save_scores(text: str):
-    """Appends game events to highlights.txt."""
-    with open("highlights.txt", 'a') as a:
-        a.write(text)
-
 def clear_screen():
     """Clears the terminal screen."""
     os.system('cls' if os.name == 'nt' else 'clear')
@@ -34,30 +23,22 @@ def get_bowler_delivery_pool(match_type: str) -> list:
     for _ in range(dist[3]): pool.append(6)
     return pool
 
-def perform_toss() -> tuple:
-    """Handles the coin toss and user decision."""
-    coin_sides = ['Heads', 'Tails']
-    india_call = random.choice(coin_sides)
-    toss_winner_is_india = (random.choice(coin_sides) == india_call)
-    decision_map = {1: 'bat', 2: 'bowl'}
-    
-    print("India won the toss.")
-    while True:
-        try:
-            choice = int(input("What to do? (1. Bat, 2. Bowl)\n>> "))
-            if choice in [1, 2]: break
-        except ValueError: pass
-        print("Invalid input.")
-        
-    toss_text = f"India won the toss and decided to {decision_map[choice]} first!\n"
-    is_india_batting_first = (choice == 1)
-    return is_india_batting_first, toss_text
+def perform_toss(interactive=True):
+    winner = random.choice(["India", "Australia"])
+    if interactive and winner == "India":
+        while True:
+            choice = input("India won the toss. 1 Bat, 2 Bowl: ").strip()
+            if choice in ("1", "2"):
+                break
+        bat = choice == "1"
+    else:
+        bat = random.choice([True, False])
+    return (winner == "India") == bat, f"{winner} won the toss and chose to {'bat' if bat else 'bowl'}."
 
-def perform_silent_toss() -> tuple:
-    """Handles auto-toss for Simulation Mode."""
-    choice = random.choice([True, False])
-    toss_text = f"Toss completed silently. India batting first: {choice}\n"
-    return choice, toss_text
+
+def perform_silent_toss():
+    return perform_toss(interactive=False)
+
 
 def calculate_batting_mindset(perc: float, team: str, state) -> str:
     """Determines risk profile based on progress of the match."""
@@ -152,6 +133,7 @@ def export_match_to_json(state, result_text: str) -> str:
     data = {
         "match_type": state.match_type.upper(),
         "final_result": result_text,
+        "toss": state.toss,
         "innings_history": []
     }
     for i, inn in enumerate(state.innings_history):
@@ -162,23 +144,26 @@ def export_match_to_json(state, result_text: str) -> str:
             "total_runs": inn["runs"],
             "total_wickets": inn["wickets"],
             "overs_played": inn["overs"],
+            "declared": inn["declared"],
+            "target": inn["target"],
+            "deliveries": inn["deliveries"],
             "batting_scorecard": {},
             "bowling_scorecard": {}
         }
         
         # Parse batsmen
-        for key, stats in inn["batsmen"].items():
+        for key in inn["batting_order"]:
+            stats = inn["batsmen"][key]
             runs, balls, _, _, bounds, dismissal, _ = stats
-            if balls > 0 or dismissal != "NOT OUT":
-                inn_data["batting_scorecard"][PLAYERS[key]] = {
-                    "runs": runs,
-                    "balls_faced": balls,
-                    "fours": bounds[0],
-                    "sixes": bounds[1],
-                    "strike_rate": round((runs/balls)*100, 2) if balls > 0 else 0.0,
-                    "status": dismissal
-                }
-                
+            inn_data["batting_scorecard"][PLAYERS[key]] = {
+                "runs": runs,
+                "balls_faced": balls,
+                "fours": bounds[0],
+                "sixes": bounds[1],
+                "strike_rate": round((runs/balls)*100, 2) if balls > 0 else 0.0,
+                "status": dismissal
+            }
+
         # Parse bowlers
         for key, stats in inn["bowlers"].items():
             runs, balls, wkts = stats
