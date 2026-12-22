@@ -1,3 +1,4 @@
+from result import defending_result
 import random
 import os
 global partners, c, type1, allout, AustralianBatsman, IndianBatsman, IndianBowlers, AustralianBowlers
@@ -417,12 +418,9 @@ def batting(partners, target, totalOvers, bowlsPlayed, oversPlayed,
               SaveScores(
                   f"Indian player {names[i]} is Not Out with {j[0]} Runs in {j[1]}  Bowls\n"
               )
-          print(
-              f"{maindict[fbfb[0]]} Won the Match by {target[0]-runsScored-1} Runs!"
-          )
-          SaveScores(
-              f"{maindict[fbfb[0]]} Won the Match by {target[0]-runsScored-1} Runs!\n"
-          )
+          result = defending_result(maindict[fbfb[0]], target[0], runsScored)
+          print(result)
+          SaveScores(result + "\n")
 
         elif target[0] <= runsScored:
           for i, j in IndianBatsman.items():
@@ -1071,12 +1069,9 @@ def bowling(target, totalOvers1, bowlsPlayed1, oversPlayed1, wicketsDown1,
               break
           
             
-          print(
-              f"{maindict[fbfb[0]]} Won the Match by {target[0]-runsScored1-1} Runs!"
-          )
-          SaveScores(
-              f"{maindict[fbfb[0]]} Won the Match by {target[0]-runsScored1-1} Runs!\n"
-          )
+          result = defending_result(maindict[fbfb[0]], target[0], runsScored1)
+          print(result)
+          SaveScores(result + "\n")
         elif target[0] <= runsScored1:
           for i, j in AustralianBatsman.items():
             if j[1] != 0 and j[2] != 0:
