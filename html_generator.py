@@ -1,18 +1,19 @@
 # html_generator.py
-import webbrowser
+from html import escape
 import os
 from config import PLAYERS
 
-def generate_html_scorecard(state, current_bat_team=None, target=None, match_ended=False, result_text="") -> str:
+def generate_html_scorecard(state, current_bat_team=None, target=None, match_ended=False, result_text="", output="scorecard.html") -> str:
     def format_overs(balls): return f"{balls//6}.{balls%6}"
 
-    def build_bat_table(batsmen_dict):
+    def build_bat_table(batsmen_dict, order):
         rows = ""
-        for key, stats in batsmen_dict.items():
+        for key in [*order, *(k for k in batsmen_dict if k not in order)]:
+            stats = batsmen_dict[key]
             runs, balls, lives, _, bounds, dismissal, momentum = stats
             sr = round((runs / balls) * 100, 1) if balls > 0 else 0.0
             
-            if balls == 0 and lives > 0 and dismissal == "NOT OUT": 
+            if key not in order:
                 status = "<span class='status-dnb'>DNB</span>"
             elif dismissal == "NOT OUT": 
                 status = f"<span class='status-notout'>NOT OUT ({momentum}%)</span>"
@@ -33,13 +34,32 @@ def generate_html_scorecard(state, current_bat_team=None, target=None, match_end
         return rows
 
     def build_innings_block(inn_data, title_prefix):
+        balls = inn_data["deliveries"]
+        rate = 6 * inn_data["runs"] / len(balls) if balls else 0
+        boundaries = sum(b["outcome"] in ("4", "6") for b in balls)
+        dots = sum(b["outcome"] == "0" for b in balls)
+        fall = " &middot; ".join(
+            f"{b['score']}/{b['wickets']} {PLAYERS[b['batter']]} ({(b['ball']-1)//6}.{(b['ball']-1)%6+1})"
+            for b in balls if b["outcome"] == "W"
+        )
+        overs = []
+        for start in range(0, len(balls), 6):
+            group = balls[start:start+6]
+            last = group[-1]
+            events = "".join(f"<b class='ball b{b['outcome']}'>{b['outcome']}</b>" for b in group)
+            overs.append(f"<li><span>{start//6+1} · {PLAYERS[last['bowler']]}</span>"
+                         f"<span>{events}</span><strong>{last['score']}/{last['wickets']}</strong></li>")
+        declared = " dec" if inn_data.get("declared") else ""
         return f"""
         <div class="team-card">
-            <div class="team-header"><span>{title_prefix}: {inn_data['bat_team'].upper()}</span><span class="score-bubble">{inn_data['runs']}/{inn_data['wickets']} ({inn_data['overs']})</span></div>
+            <div class="team-header"><span>{title_prefix}: {inn_data['bat_team'].upper()}</span><span class="score-bubble">{inn_data['runs']}/{inn_data['wickets']} {declared} ({inn_data['overs']})</span></div>
+            <div class="metrics">Run rate <strong>{rate:.2f}</strong> &nbsp; Boundaries <strong>{boundaries}</strong> &nbsp; Dots <strong>{dots}</strong></div>
             <div class="section-title">BATTING</div>
-            <table><thead><tr><th>Batsman</th><th>Dismissal / Presence</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>{build_bat_table(inn_data['batsmen'])}</tbody></table>
+            <div class="scroll"><table><thead><tr><th>Batsman</th><th>Dismissal / Presence</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>{build_bat_table(inn_data['batsmen'], inn_data["batting_order"])}</tbody></table></div>
             <div class="section-title">BOWLING</div>
-            <table><thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead><tbody>{build_bowl_table(inn_data['bowlers'])}</tbody></table>
+            <div class="scroll"><table><thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead><tbody>{build_bowl_table(inn_data['bowlers'])}</tbody></table></div>
+            <p class="fall"><strong>Fall of wickets</strong><br>{fall or 'None'}</p>
+            <details><summary>Over by over</summary><ol>{''.join(overs)}</ol></details>
         </div>"""
 
     all_innings = []
@@ -49,6 +69,8 @@ def generate_html_scorecard(state, current_bat_team=None, target=None, match_end
     if not match_ended and current_bat_team:
         live_inn = {
             "bat_team": current_bat_team,
+            "batting_order": state.batting_order,
+            "deliveries": state.deliveries,
             "runs": state.runs, "wickets": state.wickets, "overs": format_overs(state.balls_played),
             "batsmen": state.indian_batsmen if current_bat_team == "India" else state.australian_batsmen,
             "bowlers": state.australian_bowlers if current_bat_team == "India" else state.indian_bowlers
@@ -61,7 +83,7 @@ def generate_html_scorecard(state, current_bat_team=None, target=None, match_end
     elif hasattr(state, 'lead_text') and state.lead_text:
         ticker = state.lead_text
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Match Center</title>
+    html = f"""<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Match Center</title>
     <style>
         body {{ font-family: -apple-system, sans-serif; background: #12181f; color: #fff; margin: 0; padding: 20px; }}
         .container {{ max-width: 1000px; margin: 0 auto; }}
@@ -81,11 +103,21 @@ def generate_html_scorecard(state, current_bat_team=None, target=None, match_end
         .status-out {{ color: #ef4444; }}
         .status-dnb {{ color: #5a6b7c; }}
         .section-title {{ background: rgba(0,0,0,0.2); padding: 6px 20px; font-size: 11px; font-weight: bold; color: #8b9eb3; }}
+        .scroll {{overflow:auto}}
+        .metrics,.fall,details {{padding:14px 20px;line-height:1.65;color:#b6c9d5}}
+        .metrics strong,.fall strong {{color:#fff}}
+        summary {{cursor:pointer;color:#ffcb62;font-weight:600}}
+        ol {{padding:0}}
+        li {{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #394551;padding:8px 0}}
+        li span:first-child {{width:200px}}
+        .ball {{display:inline-block;text-align:center;width:26px;margin:2px;background:#334052;border-radius:50%}}
+        .bW {{background:#b83544}} .b4,.b6 {{background:#087457}}
+        @media(max-width:600px) {{body {{padding:6px}} .team-header {{flex-wrap:wrap;gap:8px}} th,td {{padding:9px}} .metrics,.fall {{font-size:13px}}}}
     </style></head><body><div class="container">
-        <header><h2>{state.match_type.upper()} MATCH CENTER</h2><div class="ticker">{ticker}</div></header>
+        <header><h2>{state.match_type.upper()} MATCH CENTER</h2><div class="ticker">{escape(ticker)}</div><p>{escape(state.toss)}</p></header>
         {''.join(all_innings)}
     </div></body></html>"""
     
-    file_path = "scorecard.html"
+    file_path = output
     with open(file_path, "w", encoding="utf-8") as f: f.write(html)
     return os.path.abspath(file_path)
